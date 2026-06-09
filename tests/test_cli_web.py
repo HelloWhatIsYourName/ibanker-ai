@@ -78,7 +78,7 @@ class CliWebTests(unittest.TestCase):
                 patch(
                     "ibanker_ai.cli.download_bilibili_audio",
                     return_value=DownloadedMedia(Path(tmpdir) / "audio.mp3", "https://www.bilibili.com/video/BV123"),
-                ),
+                ) as downloader,
                 patch("ibanker_ai.cli.transcribe_audio_file", return_value=transcript),
                 redirect_stdout(StringIO()),
             ):
@@ -95,6 +95,35 @@ class CliWebTests(unittest.TestCase):
 
             self.assertEqual(ingest_code, 0)
             self.assertEqual(ask_code, 0)
+            downloader.assert_called_once()
+
+    def test_cli_ingest_bilibili_passes_browser_cookie_source(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / "data"
+            transcript = TranscriptionResult(text="恒生科技走势。", segments=[])
+
+            with (
+                patch(
+                    "ibanker_ai.cli.download_bilibili_audio",
+                    return_value=DownloadedMedia(Path(tmpdir) / "audio.mp3", "https://www.bilibili.com/video/BV123"),
+                ) as downloader,
+                patch("ibanker_ai.cli.transcribe_audio_file", return_value=transcript),
+                redirect_stdout(StringIO()),
+            ):
+                code = run(
+                    [
+                        "--data-dir",
+                        str(data_dir),
+                        "ingest",
+                        "bilibili",
+                        "--cookies-from-browser",
+                        "safari",
+                        "https://www.bilibili.com/video/BV123",
+                    ]
+                )
+
+            self.assertEqual(code, 0)
+            self.assertEqual(downloader.call_args.kwargs["cookies_from_browser"], "safari")
 
     def test_cli_llm_command_uses_deepseek_client(self) -> None:
         fake_client = Mock()
@@ -146,6 +175,27 @@ class CliWebTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("DeepSeek 基于本地材料回答", output.getvalue())
             fake_client.complete.assert_called_once()
+
+    def test_cli_ask_with_llm_reports_request_error_without_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / "data"
+            text_path = Path(tmpdir) / "note.txt"
+            text_path.write_text("机器人订单改善。", encoding="utf-8")
+            fake_client = Mock()
+            fake_client.complete.side_effect = LLMRequestError("DeepSeek 请求失败：网络不可用。")
+
+            with redirect_stdout(StringIO()):
+                run(["--data-dir", str(data_dir), "ingest", "text", str(text_path)])
+
+            with (
+                patch("ibanker_ai.cli.load_deepseek_config", return_value=Mock(api_key="key")),
+                patch("ibanker_ai.cli.DeepSeekClient", return_value=fake_client),
+                redirect_stdout(StringIO()) as output,
+            ):
+                code = run(["--data-dir", str(data_dir), "ask", "--llm", "机器人"])
+
+            self.assertEqual(code, 2)
+            self.assertIn("DeepSeek 请求失败", output.getvalue())
 
     def test_render_home_contains_documents_and_digest(self) -> None:
         html = render_home(documents_count=2, digest_count=1)

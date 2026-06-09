@@ -46,6 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
     bilibili.add_argument("url")
     bilibili.add_argument("--title", default=None)
     bilibili.add_argument("--model", default="mlx-community/whisper-large-v3-turbo")
+    bilibili.add_argument(
+        "--cookies-from-browser",
+        default="",
+        help="Browser cookie source for yt-dlp, for example safari or chrome",
+    )
 
     pdf = ingest_subparsers.add_parser("pdf", help="Import a PDF file when pypdf is installed")
     pdf.add_argument("path")
@@ -80,7 +85,11 @@ def run(argv: list[str] | None = None) -> int:
             client = _make_deepseek_client()
             if client is None:
                 return 2
-            answer = answer_question_with_llm(store, args.question, client=client)
+            try:
+                answer = answer_question_with_llm(store, args.question, client=client)
+            except LLMRequestError as exc:
+                print(str(exc))
+                return 2
         else:
             answer = answer_question(store, args.question)
         print(answer.text)
@@ -130,7 +139,11 @@ def _run_ingest(args: argparse.Namespace, store: ResearchStore) -> int:
                 source_ref=str(audio_path),
             )
         elif args.kind == "bilibili":
-            media = download_bilibili_audio(args.url, output_dir=Path(args.data_dir) / "media")
+            media = download_bilibili_audio(
+                args.url,
+                output_dir=Path(args.data_dir) / "media",
+                cookies_from_browser=args.cookies_from_browser,
+            )
             result = transcribe_audio_file(media.audio_path, model=args.model)
             document = ingest_transcription_result(
                 result,

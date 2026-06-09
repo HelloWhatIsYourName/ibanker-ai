@@ -25,6 +25,7 @@ def download_bilibili_audio(
     url: str,
     *,
     output_dir: Path | str,
+    cookies_from_browser: str = "",
     runner: Runner = subprocess.run,
     which: Which = shutil.which,
 ) -> DownloadedMedia:
@@ -45,8 +46,10 @@ def download_bilibili_audio(
         "%(title).200B [%(id)s].%(ext)s",
         "--print",
         "after_move:filepath",
-        url,
     ]
+    if cookies_from_browser:
+        command.extend(["--cookies-from-browser", cookies_from_browser])
+    command.append(url)
     result = runner(command, capture_output=True, text=True, check=True)
     audio_path = _last_output_path(result.stdout)
     return DownloadedMedia(audio_path=audio_path, source_url=url)

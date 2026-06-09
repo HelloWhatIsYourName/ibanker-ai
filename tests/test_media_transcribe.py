@@ -28,6 +28,25 @@ class MediaTranscribeTests(unittest.TestCase):
         self.assertIn("yt-dlp", calls[0][0])
         self.assertIn("https://www.bilibili.com/video/BV123", calls[0])
 
+    def test_download_bilibili_audio_accepts_browser_cookie_source(self) -> None:
+        calls = []
+
+        def fake_runner(command, capture_output, text, check):
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 0, stdout="/tmp/audio.mp3\n", stderr="")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            download_bilibili_audio(
+                "https://www.bilibili.com/video/BV123",
+                output_dir=Path(tmpdir),
+                cookies_from_browser="safari",
+                runner=fake_runner,
+                which=lambda name: "/usr/local/bin/yt-dlp",
+            )
+
+        self.assertIn("--cookies-from-browser", calls[0])
+        self.assertIn("safari", calls[0])
+
     def test_download_bilibili_audio_reports_missing_ytdlp(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             with self.assertRaises(MissingDownloaderError):
