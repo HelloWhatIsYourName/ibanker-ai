@@ -76,6 +76,23 @@ Supported variables:
 DEEPSEEK_API_KEY=
 DEEPSEEK_MODEL=deepseek-chat
 DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_CA_BUNDLE=
+```
+
+### SSL Certificate Errors
+
+If DeepSeek calls fail with `CERTIFICATE_VERIFY_FAILED` or `self-signed certificate in certificate chain`, the request did not reach the API successfully. Fix the local certificate chain first.
+
+For the python.org macOS installer, run the certificate installer once:
+
+```bash
+open "/Applications/Python 3.14/Install Certificates.command"
+```
+
+If your network uses a proxy or security product that injects a custom root certificate, export that root certificate as a PEM file and set:
+
+```bash
+DEEPSEEK_CA_BUNDLE=/absolute/path/to/proxy-root-ca.pem
 ```
 
 ## Development

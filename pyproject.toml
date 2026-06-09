@@ -7,7 +7,7 @@ name = "ibanker-ai"
 version = "0.1.0"
 description = "Local-first AI research assistant skeleton for investment research."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["certifi>=2024.0"]
 
 [project.optional-dependencies]
 pdf = ["pypdf>=4.0"]

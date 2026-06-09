@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 from ibanker_ai.media import DownloadedMedia
 from ibanker_ai.transcribe import TranscriptionResult, TranscriptionSegment
 from ibanker_ai.cli import build_parser, run
+from ibanker_ai.llm import LLMRequestError
 from ibanker_ai.web import render_home
 
 
@@ -109,6 +110,20 @@ class CliWebTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("DeepSeek 回答", output.getvalue())
         fake_client.complete.assert_called_once()
+
+    def test_cli_llm_command_reports_request_error_without_traceback(self) -> None:
+        fake_client = Mock()
+        fake_client.complete.side_effect = LLMRequestError("DeepSeek 请求失败：证书验证失败。")
+
+        with (
+            patch("ibanker_ai.cli.load_deepseek_config", return_value=Mock(api_key="key")),
+            patch("ibanker_ai.cli.DeepSeekClient", return_value=fake_client),
+            redirect_stdout(StringIO()) as output,
+        ):
+            code = run(["llm", "测试"])
+
+        self.assertEqual(code, 2)
+        self.assertIn("DeepSeek 请求失败", output.getvalue())
 
     def test_cli_ask_with_llm_uses_local_context_and_deepseek(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

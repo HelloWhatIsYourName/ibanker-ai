@@ -12,7 +12,7 @@ from ibanker_ai.ingest import (
     ingest_transcript_file,
     ingest_transcription_result,
 )
-from ibanker_ai.llm import DeepSeekClient
+from ibanker_ai.llm import DeepSeekClient, LLMRequestError
 from ibanker_ai.media import MissingDownloaderError, download_bilibili_audio
 from ibanker_ai.query import answer_question, answer_question_with_llm
 from ibanker_ai.storage import ResearchStore
@@ -102,7 +102,11 @@ def run(argv: list[str] | None = None) -> int:
         client = _make_deepseek_client()
         if client is None:
             return 2
-        print(client.complete(args.prompt, system_prompt=args.system))
+        try:
+            print(client.complete(args.prompt, system_prompt=args.system))
+        except LLMRequestError as exc:
+            print(str(exc))
+            return 2
         return 0
     if args.command == "web":
         serve(store, host=args.host, port=args.port)
