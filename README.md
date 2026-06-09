@@ -18,6 +18,8 @@ It intentionally does not yet include LLM API calls, ASR, Bilibili polling, mark
 python -m pip install -e .
 ra ingest text path/to/article.txt
 ra ingest transcript path/to/video_transcript.txt
+ra ingest audio path/to/audio.mp3
+ra ingest bilibili "https://www.bilibili.com/video/BVxxxx"
 ra ask "最近哪些人提到了机器人？"
 ra digest
 ra web
@@ -37,6 +39,25 @@ PDF parsing is optional:
 python -m pip install -e ".[pdf]"
 ra ingest pdf path/to/report.pdf
 ```
+
+## B站 And Audio Transcription
+
+Install optional dependencies on the Mac:
+
+```bash
+python -m pip install -e ".[transcribe]"
+```
+
+Then run:
+
+```bash
+ra ingest audio path/to/audio.mp3
+ra ingest bilibili "https://www.bilibili.com/video/BVxxxx"
+```
+
+The B站 command uses `yt-dlp` to download audio and `mlx-whisper` to transcribe it on Apple Silicon. Some B站 videos may require browser cookies or manual download; in that case, download the audio/video yourself and use `ra ingest audio`.
+
+If `mlx-whisper` reports `No Metal device available`, run the command from a normal macOS terminal session. Headless or sandboxed sessions may not expose the Apple GPU/Metal device.
 
 ## DeepSeek API
 

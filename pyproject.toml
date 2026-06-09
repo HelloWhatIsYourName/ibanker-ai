@@ -11,6 +11,9 @@ dependencies = []
 
 [project.optional-dependencies]
 pdf = ["pypdf>=4.0"]
+media = ["yt-dlp>=2024.0"]
+asr = ["mlx-whisper>=0.4"]
+transcribe = ["yt-dlp>=2024.0", "mlx-whisper>=0.4"]
 dev = []
 
 [project.scripts]

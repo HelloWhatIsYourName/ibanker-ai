@@ -5,6 +5,8 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from ibanker_ai.media import DownloadedMedia
+from ibanker_ai.transcribe import TranscriptionResult, TranscriptionSegment
 from ibanker_ai.cli import build_parser, run
 from ibanker_ai.web import render_home
 
@@ -29,6 +31,66 @@ class CliWebTests(unittest.TestCase):
             with redirect_stdout(StringIO()):
                 ingest_code = run(["--data-dir", str(data_dir), "ingest", "text", str(text_path)])
                 ask_code = run(["--data-dir", str(data_dir), "ask", "机器人"])
+
+            self.assertEqual(ingest_code, 0)
+            self.assertEqual(ask_code, 0)
+
+    def test_cli_ingest_audio_transcribes_and_stores_document(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / "data"
+            audio_path = Path(tmpdir) / "audio.mp3"
+            audio_path.write_bytes(b"fake audio")
+            transcript = TranscriptionResult(
+                text="机器人订单改善。",
+                segments=[TranscriptionSegment(start=0, end=2, text="机器人订单改善。")],
+            )
+
+            with (
+                patch("ibanker_ai.cli.transcribe_audio_file", return_value=transcript),
+                redirect_stdout(StringIO()),
+            ):
+                ingest_code = run(["--data-dir", str(data_dir), "ingest", "audio", str(audio_path)])
+                ask_code = run(["--data-dir", str(data_dir), "ask", "机器人"])
+
+            self.assertEqual(ingest_code, 0)
+            self.assertEqual(ask_code, 0)
+
+    def test_cli_ingest_audio_missing_file_returns_error_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / "data"
+
+            with redirect_stdout(StringIO()) as output:
+                code = run(["--data-dir", str(data_dir), "ingest", "audio", str(Path(tmpdir) / "missing.mp3")])
+
+            self.assertEqual(code, 2)
+            self.assertIn("音频文件不存在", output.getvalue())
+
+    def test_cli_ingest_bilibili_downloads_transcribes_and_stores_document(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_dir = Path(tmpdir) / "data"
+            transcript = TranscriptionResult(
+                text="半导体库存风险需要警惕。",
+                segments=[TranscriptionSegment(start=0, end=3, text="半导体库存风险需要警惕。")],
+            )
+
+            with (
+                patch(
+                    "ibanker_ai.cli.download_bilibili_audio",
+                    return_value=DownloadedMedia(Path(tmpdir) / "audio.mp3", "https://www.bilibili.com/video/BV123"),
+                ),
+                patch("ibanker_ai.cli.transcribe_audio_file", return_value=transcript),
+                redirect_stdout(StringIO()),
+            ):
+                ingest_code = run(
+                    [
+                        "--data-dir",
+                        str(data_dir),
+                        "ingest",
+                        "bilibili",
+                        "https://www.bilibili.com/video/BV123",
+                    ]
+                )
+                ask_code = run(["--data-dir", str(data_dir), "ask", "半导体"])
 
             self.assertEqual(ingest_code, 0)
             self.assertEqual(ask_code, 0)

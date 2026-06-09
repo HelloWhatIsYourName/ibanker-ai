@@ -5,10 +5,18 @@ from pathlib import Path
 
 from ibanker_ai.config import load_deepseek_config
 from ibanker_ai.digest import build_digest
-from ibanker_ai.ingest import MissingPdfDependencyError, ingest_pdf_file, ingest_text_file, ingest_transcript_file
+from ibanker_ai.ingest import (
+    MissingPdfDependencyError,
+    ingest_pdf_file,
+    ingest_text_file,
+    ingest_transcript_file,
+    ingest_transcription_result,
+)
 from ibanker_ai.llm import DeepSeekClient
+from ibanker_ai.media import MissingDownloaderError, download_bilibili_audio
 from ibanker_ai.query import answer_question, answer_question_with_llm
 from ibanker_ai.storage import ResearchStore
+from ibanker_ai.transcribe import MissingTranscriptionDependencyError, transcribe_audio_file
 from ibanker_ai.web import serve
 
 
@@ -28,6 +36,16 @@ def build_parser() -> argparse.ArgumentParser:
     transcript = ingest_subparsers.add_parser("transcript", help="Import a video transcript text file")
     transcript.add_argument("path")
     transcript.add_argument("--title", default=None)
+
+    audio = ingest_subparsers.add_parser("audio", help="Transcribe and import a local audio file")
+    audio.add_argument("path")
+    audio.add_argument("--title", default=None)
+    audio.add_argument("--model", default="mlx-community/whisper-large-v3-turbo")
+
+    bilibili = ingest_subparsers.add_parser("bilibili", help="Download B站 audio, transcribe, and import")
+    bilibili.add_argument("url")
+    bilibili.add_argument("--title", default=None)
+    bilibili.add_argument("--model", default="mlx-community/whisper-large-v3-turbo")
 
     pdf = ingest_subparsers.add_parser("pdf", help="Import a PDF file when pypdf is installed")
     pdf.add_argument("path")
@@ -98,11 +116,32 @@ def _run_ingest(args: argparse.Namespace, store: ResearchStore) -> int:
             document = ingest_text_file(args.path, title=args.title)
         elif args.kind == "transcript":
             document = ingest_transcript_file(args.path, title=args.title)
+        elif args.kind == "audio":
+            audio_path = Path(args.path)
+            result = transcribe_audio_file(audio_path, model=args.model)
+            document = ingest_transcription_result(
+                result,
+                title=args.title or audio_path.stem,
+                source_type="audio",
+                source_ref=str(audio_path),
+            )
+        elif args.kind == "bilibili":
+            media = download_bilibili_audio(args.url, output_dir=Path(args.data_dir) / "media")
+            result = transcribe_audio_file(media.audio_path, model=args.model)
+            document = ingest_transcription_result(
+                result,
+                title=args.title or media.audio_path.stem,
+                source_type="bilibili",
+                source_ref=args.url,
+            )
         elif args.kind == "pdf":
             document = ingest_pdf_file(args.path, title=args.title)
         else:
             raise ValueError(f"Unsupported ingest kind: {args.kind}")
     except MissingPdfDependencyError as exc:
+        print(str(exc))
+        return 2
+    except (FileNotFoundError, MissingDownloaderError, MissingTranscriptionDependencyError) as exc:
         print(str(exc))
         return 2
 

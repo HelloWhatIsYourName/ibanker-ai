@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 
 from ibanker_ai.models import Document
+from ibanker_ai.transcribe import TranscriptionResult
 
 
 class MissingPdfDependencyError(RuntimeError):
@@ -30,6 +31,22 @@ def ingest_text_file(
 
 def ingest_transcript_file(path: Path | str, *, title: str | None = None) -> Document:
     return ingest_text_file(path, source_type="transcript", title=title)
+
+
+def ingest_transcription_result(
+    result: TranscriptionResult,
+    *,
+    title: str,
+    source_type: str,
+    source_ref: str,
+) -> Document:
+    content = _format_transcription(result)
+    return _document_from_content(
+        title=title,
+        source_type=source_type,
+        source_ref=source_ref,
+        content=content,
+    )
 
 
 def ingest_pdf_file(path: Path | str, *, title: str | None = None) -> Document:
@@ -73,3 +90,12 @@ def _document_from_content(
         content=content.strip(),
         author=author,
     )
+
+
+def _format_transcription(result: TranscriptionResult) -> str:
+    if not result.segments:
+        return result.text
+    lines = [result.text, ""]
+    for segment in result.segments:
+        lines.append(f"[{segment.start:.1f}-{segment.end:.1f}] {segment.text}")
+    return "\n".join(line for line in lines if line.strip())
