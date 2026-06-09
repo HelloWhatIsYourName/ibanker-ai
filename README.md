@@ -38,6 +38,25 @@ python -m pip install -e ".[pdf]"
 ra ingest pdf path/to/report.pdf
 ```
 
+## DeepSeek API
+
+The project reads DeepSeek credentials from shell environment variables or a local `.env` file. `.env` is ignored by git.
+
+```bash
+cp .env.example .env
+# fill DEEPSEEK_API_KEY in .env
+ra llm "用三点总结机器人行业的机会和风险"
+ra ask --llm "最近机器人板块的机会和风险是什么？"
+```
+
+Supported variables:
+
+```text
+DEEPSEEK_API_KEY=
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+```
+
 ## Development
 
 Run tests:
@@ -45,6 +64,7 @@ Run tests:
 ```bash
 PYTHONPATH=src python -m unittest discover -v
 ```
+
 
 ## Data
 

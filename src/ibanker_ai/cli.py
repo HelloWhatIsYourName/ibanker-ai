@@ -3,9 +3,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from ibanker_ai.config import load_deepseek_config
 from ibanker_ai.digest import build_digest
 from ibanker_ai.ingest import MissingPdfDependencyError, ingest_pdf_file, ingest_text_file, ingest_transcript_file
-from ibanker_ai.query import answer_question
+from ibanker_ai.llm import DeepSeekClient
+from ibanker_ai.query import answer_question, answer_question_with_llm
 from ibanker_ai.storage import ResearchStore
 from ibanker_ai.web import serve
 
@@ -32,10 +34,15 @@ def build_parser() -> argparse.ArgumentParser:
     pdf.add_argument("--title", default=None)
 
     ask = subparsers.add_parser("ask", help="Ask a question against local materials")
+    ask.add_argument("--llm", action="store_true", help="Use DeepSeek to synthesize the local citations")
     ask.add_argument("question")
 
     digest = subparsers.add_parser("digest", help="Generate a local opportunity/risk digest")
     digest.add_argument("--limit", type=int, default=10)
+
+    llm = subparsers.add_parser("llm", help="Send a prompt to DeepSeek")
+    llm.add_argument("prompt")
+    llm.add_argument("--system", default="你是一个严谨的投研助理。回答时区分事实、推断和建议。")
 
     web = subparsers.add_parser("web", help="Start the minimal local web UI")
     web.add_argument("--host", default="127.0.0.1")
@@ -51,7 +58,13 @@ def run(argv: list[str] | None = None) -> int:
     if args.command == "ingest":
         return _run_ingest(args, store)
     if args.command == "ask":
-        answer = answer_question(store, args.question)
+        if args.llm:
+            client = _make_deepseek_client()
+            if client is None:
+                return 2
+            answer = answer_question_with_llm(store, args.question, client=client)
+        else:
+            answer = answer_question(store, args.question)
         print(answer.text)
         for citation in answer.citations:
             print(f"- 来源：{citation.title} [{citation.locator}] {citation.snippet}")
@@ -66,6 +79,12 @@ def run(argv: list[str] | None = None) -> int:
             print(f"原因：{item.reason}")
             for citation in item.citations:
                 print(f"- 来源：{citation.title} {citation.snippet}")
+        return 0
+    if args.command == "llm":
+        client = _make_deepseek_client()
+        if client is None:
+            return 2
+        print(client.complete(args.prompt, system_prompt=args.system))
         return 0
     if args.command == "web":
         serve(store, host=args.host, port=args.port)
@@ -90,6 +109,14 @@ def _run_ingest(args: argparse.Namespace, store: ResearchStore) -> int:
     store.add_document(document)
     print(f"已入库：{document.title} ({document.doc_id})")
     return 0
+
+
+def _make_deepseek_client() -> DeepSeekClient | None:
+    config = load_deepseek_config()
+    if not config.api_key:
+        print("缺少 DEEPSEEK_API_KEY。请在 shell 环境或本地 .env 中配置。")
+        return None
+    return DeepSeekClient(config=config)
 
 
 def main() -> None:

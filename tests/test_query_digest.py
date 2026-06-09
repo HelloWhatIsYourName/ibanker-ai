@@ -1,10 +1,11 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 from ibanker_ai.digest import build_digest
 from ibanker_ai.models import Document
-from ibanker_ai.query import answer_question
+from ibanker_ai.query import answer_question, answer_question_with_llm
 from ibanker_ai.storage import ResearchStore
 
 
@@ -35,6 +36,28 @@ class QueryDigestTests(unittest.TestCase):
 
             self.assertIn("没有找到", answer.text)
             self.assertEqual(answer.citations, [])
+
+    def test_answer_question_with_llm_uses_local_citations_as_context(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            store = ResearchStore(Path(tmpdir) / "ra.db")
+            store.add_document(
+                Document(
+                    doc_id="doc-1",
+                    title="机器人机会",
+                    source_type="article",
+                    source_ref="manual",
+                    content="机器人订单改善，盈利上修机会值得关注。",
+                )
+            )
+            client = Mock()
+            client.complete.return_value = "基于材料，机器人机会来自订单改善。"
+
+            answer = answer_question_with_llm(store, "机器人机会是什么？", client=client)
+
+            self.assertIn("机器人机会", answer.text)
+            self.assertEqual(answer.citations[0].title, "机器人机会")
+            prompt = client.complete.call_args.args[0]
+            self.assertIn("机器人订单改善", prompt)
 
     def test_build_digest_identifies_risk_and_opportunity(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
